@@ -26,6 +26,10 @@ identify() {
     plutil -replace CFBundleIdentifier -string "io.github.my-hash.macymo.$2" "$1/Contents/Info.plist"
     plutil -replace CFBundleShortVersionString -string "$VERSION" "$1/Contents/Info.plist"
     plutil -replace LSMinimumSystemVersion -string 13.0 "$1/Contents/Info.plist"
+    rm -f "$1/Contents/Resources/applet.icns"
+    cp icon/Assets.car icon/AppIcon.icns "$1/Contents/Resources/"
+    plutil -replace CFBundleIconFile -string AppIcon "$1/Contents/Info.plist"
+    plutil -replace CFBundleIconName -string AppIcon "$1/Contents/Info.plist"
 }
 identify "$APP" installer
 identify "$LABELS" labels
