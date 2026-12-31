@@ -61,10 +61,10 @@ shows as offline and prints nothing.
 
 ## Labels
 
-The installer asks which label is on each roll. Use the DYMO number on the back
-of the labels or on the box. When you change a roll, set the new label in the printer's **Options &
-Supplies → Options** in System Settings, or run the installer again. MacYMO
-can't detect which label is loaded, so keep these settings up to date.
+The installer adds **MacYMO Labels** to your Applications folder. Open it whenever
+you change a roll, and pick the DYMO number of the new label. The number is on the
+back of the labels and on the box. MacYMO can't detect which label is loaded, so
+keep this up to date.
 
 In the print dialog, pick the size of the label you want. **Label Roll** can stay
 on Automatic:

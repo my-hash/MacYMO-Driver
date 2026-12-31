@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 VERSION="${VERSION:-1.2.0}"
 APP="build/dmg/Install MacYMO.app"
 RES="$APP/Contents/Resources"
+LABELS="$RES/MacYMO Labels.app"
 DMG="build/MacYMO-$VERSION.dmg"
 
 rm -rf build
@@ -15,19 +16,26 @@ osacompile -o "$APP" installer/installer.applescript
 cc -O2 -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 \
     -o "$RES/macymo-filter" src/macymo_filter.c -lcups
 cp installer/install.sh installer/uninstall.sh ppd/LW450TT.ppd "$RES/"
+osacompile -o "$LABELS" installer/labels.applescript
+cp installer/labels.sh ppd/LW450TT.ppd "$LABELS/Contents/Resources/"
+chmod 755 "$LABELS/Contents/Resources/labels.sh"
 chmod 755 "$RES/install.sh" "$RES/uninstall.sh"
 cp LICENSE build/dmg/LICENSE.txt
 
-PLIST="$APP/Contents/Info.plist"
-plutil -replace CFBundleIdentifier -string io.github.my-hash.macymo.installer "$PLIST"
-plutil -replace CFBundleShortVersionString -string "$VERSION" "$PLIST"
-plutil -replace LSMinimumSystemVersion -string 13.0 "$PLIST"
+identify() {
+    plutil -replace CFBundleIdentifier -string "io.github.my-hash.macymo.$2" "$1/Contents/Info.plist"
+    plutil -replace CFBundleShortVersionString -string "$VERSION" "$1/Contents/Info.plist"
+    plutil -replace LSMinimumSystemVersion -string 13.0 "$1/Contents/Info.plist"
+}
+identify "$APP" installer
+identify "$LABELS" labels
 
 sign() {
     if [ -n "${SIGN_IDENTITY:-}" ]; then codesign --force --timestamp "$@" -s "$SIGN_IDENTITY"
     else codesign --force "$@" -s -; fi
 }
 sign --options runtime --identifier io.github.my-hash.macymo.filter "$RES/macymo-filter"
+sign --options runtime "$LABELS"
 sign --options runtime "$APP"
 codesign --verify --deep --strict "$APP"
 

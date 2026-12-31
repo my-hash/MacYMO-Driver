@@ -7,6 +7,7 @@ Usage: tests/test_filter.py            (builds src/macymo_filter.c first)
 import itertools
 import os
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -357,6 +358,17 @@ class FilterTest(unittest.TestCase):
         self.assertEqual(len(numbers), len(set(numbers)))
         self.assertIn("30252", sizes[self.ADDRESS])
         self.assertIn("30256", sizes[self.SHIPPING])
+
+    def test_labels_tool_knows_every_label_and_rejects_the_rest(self):
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(os.path.join(ROOT, "ppd", "LW450TT.ppd"), d)
+            tool = shutil.copy(os.path.join(ROOT, "installer", "labels.sh"), d)
+            go = lambda *a: subprocess.run(["/bin/bash", tool, *a], capture_output=True, text=True)
+            self.assertEqual(go("list").stdout.splitlines(), [t for t, _ in ppd_sizes("PageSize").values()])
+            for bad in ("12345", "3025", ".*", "", "30256;x"):
+                r = go("set", "left", bad)
+                self.assertEqual(r.returncode, 1, bad)
+                self.assertIn("label", r.stderr)
 
     def test_full_page_fits_on_every_label(self):
         for name in ppd_sizes("PageSize"):
