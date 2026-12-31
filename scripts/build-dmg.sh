@@ -4,7 +4,7 @@
 #   NOTARY_PROFILE  a notarytool keychain profile (left out: not notarized)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${VERSION:-1.1.0}"
+VERSION="${VERSION:-1.2.0}"
 APP="build/dmg/Install MacYMO.app"
 RES="$APP/Contents/Resources"
 DMG="build/MacYMO-$VERSION.dmg"

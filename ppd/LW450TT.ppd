@@ -52,6 +52,14 @@
 *PageRegion w82h248/14785 Multi-Purpose: "<</PageSize[82 248]/ImagingBBox null>>setpagedevice"
 *CloseUI: *PageRegion
 
+*OpenUI *InputSlot/Label Roll: PickOne
+*OrderDependency: 10 AnySetup *InputSlot
+*DefaultInputSlot: Auto
+*InputSlot Auto/Automatic: "<</MediaPosition 0>>setpagedevice"
+*InputSlot Left/Left Roll: "<</MediaPosition 1>>setpagedevice"
+*InputSlot Right/Right Roll: "<</MediaPosition 2>>setpagedevice"
+*CloseUI: *InputSlot
+
 *OpenUI *Resolution/Output Resolution: PickOne
 *OrderDependency: 10 AnySetup *Resolution
 *DefaultResolution: 300dpi

@@ -5,6 +5,7 @@ Usage: tests/test_filter.py            (builds src/macymo_filter.c first)
        FILTER=/path/to/binary tests/test_filter.py
 """
 import os
+import re
 import struct
 import subprocess
 import tempfile
@@ -23,13 +24,13 @@ def setUpModule():
                                os.path.join(ROOT, "src", "macymo_filter.c"), "-lcups"])
 
 
-def page(rows, width, bpp=1, cs=K, copies=1, end="<", size=(0, 0)):
+def page(rows, width, bpp=1, cs=K, copies=1, end="<", size=(0, 0), roll=0):
     """One raster page; size is the label in points. The header carries
     non-zero data ahead of the pixels, as real ones do, so reading it as pixels
     shows up as stray dots."""
     h = bytearray(1796)
     h[1700:1796] = b"\xff" * 96
-    for off, val in ((276, 300), (280, 300), (340, copies), (352, size[0]), (356, size[1]), (372, width), (376, len(rows)),
+    for off, val in ((276, 300), (280, 300), (324, roll), (340, copies), (352, size[0]), (356, size[1]), (372, width), (376, len(rows)),
                      (384, 1 if bpp == 1 else 8), (388, bpp), (392, len(rows[0])), (400, cs)):
         struct.pack_into(end + "I", h, off, val)
     return bytes(h) + b"".join(rows)
@@ -100,6 +101,33 @@ def box(x0, y0, x1, y1):
     """The outline of a rectangle, one dot thick."""
     return ({(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)}
             | {(x, y) for y in range(y0, y1 + 1) for x in (x0, x1)})
+
+
+def rolls(esc):
+    """What picks the roll, in order: each roll command, "E" for a label fed out
+    to be torn off, and "G" for a label printed. Repeats of a roll are dropped."""
+    seen = []
+    for m in re.finditer(rb"\x1b(?:q(.)|([EG]))", esc):
+        what = (m[1] or m[2]).decode()
+        if not (m[1] and what in seen[-1:]):
+            seen.append(what)
+    return "".join(seen)
+
+
+def pdf(pages):
+    """A 4" label PDF with a black square on every page."""
+    kids = " ".join(f"{n + 4} 0 R" for n in range(pages))
+    objs = ["<</Type/Catalog/Pages 2 0 R>>",
+            f"<</Type/Pages/Count {pages}/Kids[{kids}]/MediaBox[0 0 167 288]>>",
+            "<</Length 17>>stream\n40 99 50 50 re f\nendstream"]
+    objs += ["<</Type/Page/Parent 2 0 R/Contents 3 0 R/Resources<<>>>>"] * pages
+    out, at = b"%PDF-1.4\n", []
+    for n, obj in enumerate(objs, 1):
+        at.append(len(out))
+        out += f"{n} 0 obj{obj}endobj\n".encode()
+    table = "".join(f"{n:010} 00000 n \n" for n in at)
+    return out + (f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n{table}"
+                  f"trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{len(out)}\n%%EOF").encode()
 
 
 class FilterTest(unittest.TestCase):
@@ -221,6 +249,37 @@ class FilterTest(unittest.TestCase):
             with self.subTest(name):
                 [(_, rows)] = self.labels(raster(page([row], 8, bpp=bpp, cs=cs)))
                 self.assertEqual(rows[0].rstrip(b"\0"), b"\xaa")
+
+    def test_label_prints_on_the_chosen_roll(self):
+        for name, position, roll in (("automatic", 0, "0"), ("left", 1, "1"), ("right", 2, "2"),
+                                     ("unknown", 7, "0")):
+            with self.subTest(name):
+                r = run(raster(page(mono(300, {1: b"\x01"}), 672, copies=2, roll=position)))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(rolls(r.stdout), roll + "GGE")
+
+    def test_changing_rolls_feeds_the_finished_label_out_first(self):
+        pages = [page(mono(300, {1: b"\x01"}), 672, roll=n) for n in (1, 2, 2, 0)]
+        r = run(raster(*pages))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(rolls(r.stdout), "1GE" "2GGE" "0GE")
+        self.assertEqual(len(decode(r.stdout)), 4)
+
+    @unittest.skipUnless(os.path.exists("/usr/sbin/cupsfilter"), "needs macOS")
+    def test_print_dialog_choice_reaches_the_printer(self):
+        """Through macOS's own conversion, with the PPD people install."""
+        for options, want in (((), "0GGGE"), (("InputSlot=Auto",), "0GGGE"),
+                              (("InputSlot=Left",), "1GGGE"), (("InputSlot=Right",), "2GGGE"),
+                              (("AP_FIRSTPAGE_InputSlot=Left", "InputSlot=Right"), "1GE2GGE")):
+            with self.subTest(options), tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+                f.write(pdf(3))
+                f.flush()
+                r = subprocess.run(["/usr/sbin/cupsfilter", "-p", os.path.join(ROOT, "ppd", "LW450TT.ppd"),
+                                    "-m", "application/vnd.cups-raster", "-o", "PageSize=w167h288",
+                                    *(a for o in options for a in ("-o", o)), f.name],
+                                   capture_output=True, timeout=60)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(rolls(run(r.stdout).stdout), want)
 
     def test_raster_given_as_a_file_name(self):
         """CUPS does this when a raster file is printed directly."""

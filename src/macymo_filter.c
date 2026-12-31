@@ -42,14 +42,21 @@ static const struct label { unsigned w, h; double left, bottom, right, top; } la
 
 static void put(FILE *out, const char *bytes, size_t n) { fwrite(bytes, 1, n, out); }
 
+/* The roll picked in the print dialog, as ESC q wants it. The PPD's Label Roll
+ * choices set MediaPosition; anything else is left to the printer. */
+static char page_roll(const cups_page_header2_t *h) {
+    return h->MediaPosition == 1 ? '1' : h->MediaPosition == 2 ? '2' : '0';
+}
+
 /* Wakes the printer and resets it to a known state. */
-static void start_job(FILE *out) {
+static void start_job(FILE *out, char roll) {
     char sync[156];
     memset(sync, 0x1B, sizeof sync);
     put(out, sync, sizeof sync);
-    put(out, "\033q0", 3);
+    fprintf(out, "\033q%c", roll);
     put(out, sync, sizeof sync);
-    put(out, "\033Q\0\0" "\033B\0" "\033h" "\033e" "\033q0", 14);
+    put(out, "\033Q\0\0" "\033B\0" "\033h" "\033e", 11);
+    fprintf(out, "\033q%c", roll);
     put(out, "\033A\033A\033A\033A\033A", 10);
 }
 
@@ -260,6 +267,7 @@ int main(int argc, char *argv[]) {
     cups_page_header2_t h;
     const char *problem = NULL;
     unsigned pages = 0;
+    char roll = 0;
 
     while (!problem && ras && cupsRasterReadHeader2(ras, &h)) {
         if ((problem = page_problem(&h))) break;
@@ -275,7 +283,11 @@ int main(int argc, char *argv[]) {
         if (fclose(mem) && !problem) problem = "out of memory";
         if (!problem) {
             unsigned copies = h.NumCopies ? h.NumCopies : 1;
-            if (!pages++) start_job(stdout);
+            char last = roll;
+            roll = page_roll(&h);
+            if (!pages++) start_job(stdout, roll);
+            /* Feed the last label out before leaving its roll. */
+            else if (roll != last) fprintf(stdout, "\033E\033q%c", roll);
             for (unsigned c = 0; c < copies; c++) fwrite(esc, 1, len, stdout);
             fprintf(stderr, "PAGE: %u %u\n", pages, copies);
             fprintf(stderr, "DEBUG: MacYMO page %u: %ux%u dots, %zu bytes\n",
