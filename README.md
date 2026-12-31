@@ -140,8 +140,12 @@ own software. The **MacYMO server** takes its place. It is optional, and works
 with a USB printer or the print server. Printing from apps doesn't need it.
 
 To add it, answer **Yes, Add the Server** in the installer. macOS then asks you to
-approve a certificate, because browsers only talk to a server they trust. The
-certificate is made on your Mac, works only for your Mac, and is trusted only for
+approve a certificate, because browsers only talk to a server they trust.
+**Expect to enter your Mac password up to 3 times for this**: once to approve the
+new certificate, and again while certificates from older versions are removed. That
+is on top of the password for the driver itself.
+
+The certificate is made on your Mac, works only for your Mac, and is trusted only for
 your user account. It lasts a little over two years; run the installer again to
 renew it.
 
@@ -164,7 +168,7 @@ when websites can print, red when the server is stopped.
 | | Status |
 |---|---|
 | 30256 and 30252 labels, one on each roll, through the print server, Apple silicon, macOS 26 | Printed and checked |
-| MacYMO server | Software tests only |
+| MacYMO server | Connects, lists the printer and previews a label in a browser with DYMO's JavaScript library; not yet printed on paper |
 | USB | Printed with an earlier version; this version not yet printed over USB |
 | The other 34 label sizes | Software tests only |
 | Intel Macs | Included in the build, not tested |

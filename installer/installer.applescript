@@ -34,7 +34,7 @@ on run
 	end try
 	if web then
 		try
-			display dialog "macOS will now ask you to approve a certificate, so that websites can reach the MacYMO server. It is made on this Mac and only works for this Mac." with title "MacYMO" buttons {"Continue"} default button "Continue"
+			display dialog "macOS will now ask you to approve a certificate, so that websites can reach the MacYMO server. It is made on this Mac and only works for this Mac." & return & return & "Expect to enter your Mac password up to 3 times: once to approve the new certificate, and again while older MacYMO certificates are removed." with title "MacYMO" buttons {"Continue"} default button "Continue"
 			set message to message & return & (do shell script tool("server.sh") & " start; pkill -x 'MacYMOServer|MacYMOSettings' || true; open '/Applications/MacYMO Server.app'")
 		on error problem
 			-- The driver is in place either way.

@@ -9,6 +9,7 @@ import glob
 import http.client
 import json
 import os
+import plistlib
 import shutil
 import socket
 import ssl
@@ -269,6 +270,21 @@ class ServerTest(unittest.TestCase):
             s.sendall(b"POST /DYMO/DLS/Printing/PrintLabel HTTP/1.1\r\nContent-Length: 9999\r\n\r\nprinterName=MacYMO_LW450&labelXml=")
         time.sleep(0.5)
         self.assertEqual(self.jobs(), [])
+
+    def test_replaces_start_up_file_it_cannot_write(self):
+        with tempfile.TemporaryDirectory() as home:
+            resources = home + "/Test.app/Contents/Resources"
+            os.makedirs(resources)
+            os.makedirs(home + "/Library/LaunchAgents")
+            shutil.copy(ROOT + "/server/agent.plist", resources)
+            path = home + "/Library/LaunchAgents/test.plist"
+            with open(path, "w") as f:
+                f.write("old")
+            os.chmod(path, 0o444)  # like one that belongs to root
+            subprocess.check_call(["/bin/bash", ROOT + "/server/server.sh", "agent"],
+                                  env={"HOME": home, "APP": home + "/Test.app", "LABEL": "test"})
+            with open(path, "rb") as f:
+                self.assertEqual(plistlib.load(f)["Label"], "test")
 
 
 if __name__ == "__main__":

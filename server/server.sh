@@ -56,10 +56,18 @@ END
     openssl pkcs12 -export -passout pass:macymo -inkey "$new/key" -in "$new/server.crt" -out "$new/server.p12"
 }
 
+# Puts a new file in place: an earlier version's file can belong to root, and
+# then it can be replaced but not written to.
+write_agent() {
+    mkdir -p "$(dirname "$PLIST")"
+    sed -e "s|@LABEL@|$LABEL|" -e "s|@APP@|$APP|" -e "s|@DATA@|$DATA|" "$APP/Contents/Resources/agent.plist" >"$PLIST.new"
+    mv -f "$PLIST.new" "$PLIST"
+}
+
 case "${1:-}" in
 start)
     umask 077
-    mkdir -p "$DATA" "$(dirname "$PLIST")"
+    mkdir -p "$DATA"
     chmod 700 "$DATA"
     if ! certificate_works; then
         new="$(mktemp -d)"
@@ -72,8 +80,8 @@ start)
         mv -f "$new/server.crt" "$new/server.p12" "$DATA/"
         forget_certificates "$(fingerprint "$DATA/server.crt")"
     fi
+    write_agent
     stop
-    sed -e "s|@LABEL@|$LABEL|" -e "s|@APP@|$APP|" -e "s|@DATA@|$DATA|" "$APP/Contents/Resources/agent.plist" >"$PLIST"
     # macOS can refuse this for a moment while the old copy is still stopping.
     for try in 1 2 3 4 5; do
         if launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null; then break; fi
@@ -99,5 +107,6 @@ remove)
     rmdir "$DATA" 2>/dev/null || true
     ;;
 certificate) make_certificate "$2" ;;  # for the tests: makes one in a folder, trusts nothing
+agent) write_agent ;;                  # for the tests: writes the start-up file, starts nothing
 *) fail "Usage: server.sh start | remove" ;;
 esac
