@@ -25,10 +25,6 @@ people who would rather have:
 
 You need macOS 13 or later.
 
-> **This page describes version 1.2.0, which isn't in Releases yet.** The download
-> there is 1.1.0: it has 12 label sizes, and no roll choice, MacYMO Labels or
-> server for websites. To use 1.2.0 now, [build it yourself](#build-it-yourself).
-
 1. Download the DMG from [Releases](../../releases/latest) and open it.
 2. Open **Install MacYMO**.
 3. Choose how the printer is connected, and enter your Mac password when asked.
@@ -176,6 +172,7 @@ when websites can print, red when the server is stopped.
 | USB | Printed with an earlier version; this version not yet printed over USB |
 | The other 34 label sizes | Software tests only |
 | Intel Macs | Included in the build, not tested |
+| First install on a Mac that never had MacYMO | This version not yet tested |
 | Other LabelWriter models | Not supported |
 
 All printing was tested on a US model of the LabelWriter 450 Twin Turbo, with
