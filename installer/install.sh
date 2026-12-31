@@ -2,6 +2,7 @@
 # Installs the MacYMO driver and sets up its print queue. Runs as root.
 #   install.sh usb              printer on a USB cable
 #   install.sh server ADDRESS   printer on a DYMO LabelWriter Print Server
+#   install.sh web              only the MacYMO server, for printing from websites
 # Labels already set for the rolls are kept.
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
@@ -9,9 +10,20 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
 QUEUE=MacYMO_LW450
 DEST=/Library/Printers/MacYMO
 LABELS="/Applications/MacYMO Labels.app"
+SERVER="/Applications/MacYMO Server.app"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 fail() { echo "$1" >&2; exit 1; }
+
+if [ "${1:-}" = web ]; then
+    [ "$(id -u)" = 0 ] || fail "The installer needs administrator rights."
+    rm -rf "$SERVER"
+    ditto "$HERE/MacYMO Server.app" "$SERVER"
+    chown -R root:wheel "$SERVER"
+    # What this app was called before it was part of MacYMO.
+    rm -rf "/Applications/MacYMO Settings.app" "/Library/Application Support/MacYMO-WebService"
+    exit 0
+fi
 
 case "${1:-}" in
 usb)
@@ -24,7 +36,7 @@ server)
     nc -z -G 5 "$host" 9100 >/dev/null 2>&1 || fail "Nothing answered at $host on port 9100. Check the address and that the print server is on, then try again."
     uri="socket://$host:9100"
     ;;
-*) fail "Usage: install.sh usb | server ADDRESS" ;;
+*) fail "Usage: install.sh usb | server ADDRESS | web" ;;
 esac
 [ "$(id -u)" = 0 ] || fail "The installer needs administrator rights."
 install -d -o root -g wheel -m 755 "$DEST" "$DEST/PPDs"

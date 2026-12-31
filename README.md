@@ -14,7 +14,8 @@ DYMO has since released an Apple silicon build of DYMO Connect. MacYMO is for
 people who would rather have:
 
 - **Just a driver.** The printer shows up in the normal macOS print dialog.
-  No background app.
+  Nothing runs in the background unless you add the
+  [server for websites](#printing-from-websites).
 - **Nothing cut off.** The print head can't reach the edges of a label. MacYMO
   moves or shrinks a page that runs into them, so no part of it is lost.
 - **Network printing** through the DYMO LabelWriter Print Server.
@@ -27,7 +28,9 @@ You need macOS 13 or later.
 1. Download the DMG from [Releases](../../releases/latest) and open it.
 2. Open **Install MacYMO**.
 3. Choose how the printer is connected, and enter your Mac password when asked.
-4. Print from any app and choose **MacYMO**.
+4. Say whether you also want to
+   [print from websites](#printing-from-websites). Most people don't need it.
+5. Print from any app and choose **MacYMO**.
 
 To remove it, open **Install MacYMO** again and choose **Remove MacYMO from
 this Mac**.
@@ -130,18 +133,46 @@ and 1 to 2 mm on the other sides. MacYMO handles it like this:
 - A page too big for that is shrunk evenly, to about 93% on the 30256 label.
   Other labels differ. Blank space shrinks first.
 
+## Printing from websites
+
+Some websites, such as shipping and inventory tools, print labels through DYMO's
+own software. The **MacYMO server** takes its place. It is optional, and works
+with a USB printer or the print server. Printing from apps doesn't need it.
+
+To add it, answer **Yes, Add the Server** in the installer. macOS then asks you to
+approve a certificate, because browsers only talk to a server they trust. The
+certificate is made on your Mac, works only for your Mac, and is trusted only for
+your user account. It lasts a little over two years; run the installer again to
+renew it.
+
+**MacYMO Server** in your Applications folder puts an icon in the menu bar: green
+when websites can print, red when the server is stopped.
+
+- Only your own Mac can reach the server. Any website open in your browser can
+  send it labels, as with DYMO's software. Your browser may ask you first.
+- A website's label goes to the roll that holds that size, unless the website
+  picks a roll.
+- Text that is too big for its space shrinks. If something can't be printed whole,
+  nothing prints and the website gets the reason.
+- It prints text, addresses, pictures, lines, boxes, and these barcodes: Code 128,
+  Code 39, Codabar, EAN-8, EAN-13, UPC-A, ITF, QR and PDF417. Counters, dates,
+  curved text and tape labels are not supported.
+- It uses the same port as DYMO Connect (41951), so only one of them can run.
+
 ## What has been tested
 
 | | Status |
 |---|---|
-| 30256 label, through the print server, Apple silicon, macOS 26 | Printed and checked |
+| 30256 and 30252 labels, one on each roll, through the print server, Apple silicon, macOS 26 | Printed and checked |
+| MacYMO server | Software tests only |
 | USB | Printed with an earlier version; this version not yet printed over USB |
-| The other 35 label sizes | Software tests only |
+| The other 34 label sizes | Software tests only |
 | Intel Macs | Included in the build, not tested |
 | Other LabelWriter models | Not supported |
 
 All printing was tested on a US model of the LabelWriter 450 Twin Turbo, with
-DYMO 30256 shipping labels (2 5/16" × 4").
+DYMO 30256 shipping labels (2 5/16" × 4") and 30252 address labels
+(1 1/8" × 3 1/2").
 
 **Using a European or other international printer?** If something doesn't print
 correctly, please [open a bug report](../../issues) and I'll see if I can
@@ -165,6 +196,7 @@ You need Apple's Command Line Tools (`xcode-select --install`).
 
 ```sh
 python3 tests/test_filter.py   # checks the driver, no printer needed
+python3 tests/test_server.py   # checks the server, prints nothing
 scripts/build-dmg.sh           # builds build/MacYMO-1.2.0.dmg
 ```
 
@@ -173,6 +205,7 @@ scripts/build-dmg.sh           # builds build/MacYMO-1.2.0.dmg
 | `src/` | The driver: turns each page into printer commands |
 | `ppd/` | Label sizes and settings shown in the print dialog |
 | `installer/` | The installer and uninstaller |
+| `server/` | The optional server for websites, and its menu bar app |
 | `tests/` | Tests |
 
 ## License

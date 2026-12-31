@@ -8,6 +8,7 @@ VERSION="${VERSION:-1.2.0}"
 APP="build/dmg/Install MacYMO.app"
 RES="$APP/Contents/Resources"
 LABELS="$RES/MacYMO Labels.app"
+SERVER="$RES/MacYMO Server.app"
 DMG="build/MacYMO-$VERSION.dmg"
 
 rm -rf build
@@ -20,6 +21,22 @@ osacompile -o "$LABELS" installer/labels.applescript
 cp installer/labels.sh ppd/LW450TT.ppd "$LABELS/Contents/Resources/"
 chmod 755 "$LABELS/Contents/Resources/labels.sh"
 chmod 755 "$RES/install.sh" "$RES/uninstall.sh"
+
+universal() {  # OUTPUT SOURCE...
+    for arch in arm64 x86_64; do
+        swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" "${@:2}" -o "build/$arch"
+    done
+    lipo -create build/arm64 build/x86_64 -output "$1"
+    rm build/arm64 build/x86_64
+}
+mkdir -p "$SERVER/Contents/MacOS" "$SERVER/Contents/Resources"
+universal "$SERVER/Contents/MacOS/MacYMOService" server/service/*.swift
+universal "$SERVER/Contents/MacOS/MacYMOServer" -parse-as-library server/app/MacYMOServerApp.swift server/service/Settings.swift
+cp server/app/Info.plist "$SERVER/Contents/"
+cp server/app/*.png server/agent.plist "$SERVER/Contents/Resources/"
+cp server/server.sh "$SERVER/Contents/Resources/"
+cp server/server.sh "$RES/"
+chmod 755 "$RES/server.sh" "$SERVER/Contents/Resources/server.sh"
 cp LICENSE build/dmg/LICENSE.txt
 
 identify() {
@@ -33,6 +50,7 @@ identify() {
 }
 identify "$APP" installer
 identify "$LABELS" labels
+identify "$SERVER" server
 
 sign() {
     if [ -n "${SIGN_IDENTITY:-}" ]; then codesign --force --timestamp "$@" -s "$SIGN_IDENTITY"
@@ -40,6 +58,8 @@ sign() {
 }
 sign --options runtime --identifier io.github.my-hash.macymo.filter "$RES/macymo-filter"
 sign --options runtime "$LABELS"
+sign --options runtime --identifier io.github.my-hash.macymo.service "$SERVER/Contents/MacOS/MacYMOService"
+sign --options runtime "$SERVER"
 sign --options runtime "$APP"
 codesign --verify --deep --strict "$APP"
 
