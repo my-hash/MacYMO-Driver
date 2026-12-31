@@ -29,7 +29,9 @@ esac
 install -d -o root -g wheel -m 755 "$DEST" "$DEST/PPDs"
 install -o root -g wheel -m 755 "$HERE/macymo-filter" "$DEST/macymo-filter"
 install -o root -g wheel -m 644 "$HERE/LW450TT.ppd" "$DEST/PPDs/LW450TT.ppd"
+# fit-to-page: without it macOS crops a sideways page to the width of the label.
 # macOS warns that printer drivers are deprecated; show it only if this fails.
-out="$(lpadmin -p "$QUEUE" -D MacYMO -v "$uri" -P "$DEST/PPDs/LW450TT.ppd" -o printer-is-shared=false -E 2>&1)" ||
+out="$(lpadmin -p "$QUEUE" -D MacYMO -v "$uri" -P "$DEST/PPDs/LW450TT.ppd" -o printer-is-shared=false \
+    -o fit-to-page-default=true -E 2>&1)" ||
     fail "macOS could not add the printer: $out"
 echo "MacYMO is installed."

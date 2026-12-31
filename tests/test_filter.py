@@ -4,6 +4,7 @@
 Usage: tests/test_filter.py            (builds src/macymo_filter.c first)
        FILTER=/path/to/binary tests/test_filter.py
 """
+import itertools
 import os
 import re
 import struct
@@ -114,12 +115,12 @@ def rolls(esc):
     return "".join(seen)
 
 
-def pdf(pages):
-    """A 4" label PDF with a black square on every page."""
+def pdf(pages, size=SIZE, draw="40 99 50 50 re f"):
+    """A PDF with the same drawing on every page: a black square, unless told otherwise."""
     kids = " ".join(f"{n + 4} 0 R" for n in range(pages))
     objs = ["<</Type/Catalog/Pages 2 0 R>>",
-            f"<</Type/Pages/Count {pages}/Kids[{kids}]/MediaBox[0 0 167 288]>>",
-            "<</Length 17>>stream\n40 99 50 50 re f\nendstream"]
+            f"<</Type/Pages/Count {pages}/Kids[{kids}]/MediaBox[0 0 {size[0]} {size[1]}]>>",
+            f"<</Length {len(draw)}>>stream\n{draw}\nendstream"]
     objs += ["<</Type/Page/Parent 2 0 R/Contents 3 0 R/Resources<<>>>>"] * pages
     out, at = b"%PDF-1.4\n", []
     for n, obj in enumerate(objs, 1):
@@ -280,6 +281,31 @@ class FilterTest(unittest.TestCase):
                                    capture_output=True, timeout=60)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(rolls(run(r.stdout).stdout), want)
+
+    @unittest.skipUnless(os.path.exists("/usr/sbin/cupsfilter"), "needs macOS")
+    def test_wide_page_prints_whole(self):
+        """macOS crops a sideways page unless the queue asks it to fit the label,
+        so this uses the defaults install.sh gives the queue."""
+        with open(os.path.join(ROOT, "installer", "install.sh")) as f:
+            defaults = re.findall(r"-o (\S+)-default=(\S+)", f.read())
+        # Four bars near the ends of a 4" wide page, each a different length.
+        bars = " ".join(f"{x} 40 6 {n} re f" for x, n in ((20, 20), (90, 40), (190, 60), (262, 80)))
+        for extra in ((), ("landscape",)):
+            with self.subTest(extra), tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+                f.write(pdf(1, (288, 167), bars))
+                f.flush()
+                options = [f"{k}={v}" for k, v in defaults] + list(extra)
+                r = subprocess.run(["/usr/sbin/cupsfilter", "-p", os.path.join(ROOT, "ppd", "LW450TT.ppd"),
+                                    "-m", "application/vnd.cups-raster", "-o", "PageSize=w167h288",
+                                    *(a for o in options for a in ("-o", o)), f.name],
+                                   capture_output=True, timeout=60)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                dots = self.printed(r.stdout)
+                ink = [sum(1 for _, y in dots if y == row) for row in range(HEIGHT)]
+                found = [max(g) for black, g in
+                         ((k, list(v)) for k, v in itertools.groupby(ink, bool)) if black]
+                # 20 to 80 points at 300 dpi, along the 4" side in either direction.
+                self.assertEqual([round(n / 300 * 72 / 20) for n in min(found, found[::-1])], [1, 2, 3, 4])
 
     def test_raster_given_as_a_file_name(self):
         """CUPS does this when a raster file is printed directly."""
