@@ -41,8 +41,22 @@ def raster(*pages, end="<"):
     return (b"3SaR" if end == "<" else b"RaS3") + b"".join(pages)
 
 
-def run(data, args=(), **kw):
-    return subprocess.run([FILTER, *args], input=data, capture_output=True, timeout=10, **kw)
+def run(data, args=(), loaded=None, **kw):
+    """loaded is the label on the (left, right) roll, as set for the printer."""
+    env = {k: v for k, v in os.environ.items() if k != "PPD"}
+    with tempfile.NamedTemporaryFile("w", suffix=".ppd") as f:
+        if loaded:
+            f.write("*DefaultLeftLabel: {}\n*DefaultRightLabel: {}\n".format(*loaded))
+            f.flush()
+            env["PPD"] = f.name
+        return subprocess.run([FILTER, *args], input=data, capture_output=True, timeout=10, env=env, **kw)
+
+
+def ppd_sizes(keyword):
+    """{size name: (text, value)} for one keyword of the PPD, in file order."""
+    with open(os.path.join(ROOT, "ppd", "LW450TT.ppd"), encoding="latin-1") as f:
+        return {k: (text, value) for k, text, value in
+                re.findall(rf'^\*{keyword} (w\d+h\d+)/([^:]*): "(.*)"$', f.read(), re.M)}
 
 
 def decode(esc):
@@ -193,7 +207,7 @@ class FilterTest(unittest.TestCase):
         self.assertEqual(self.printed(label({(100, 29)}, height=1129)), {(100, 100)})
 
     def test_every_label_size_keeps_a_full_page(self):
-        # Each label, and the share of its true size that a full page prints at.
+        # Some labels, and the share of its true size that a full page prints at.
         for size, scale in (((154, 64), .865), ((72, 154), .902), ((72, 72), .847), ((162, 90), .904),
                             ((54, 144), .857), ((118, 252), .917), ((167, 188), .820), ((79, 252), .909),
                             ((167, 252), .918), ((167, 288), .927), ((154, 198), .898), ((82, 248), .912)):
@@ -265,6 +279,94 @@ class FilterTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(rolls(r.stdout), "1GE" "2GGE" "0GE")
         self.assertEqual(len(decode(r.stdout)), 4)
+
+    ADDRESS, SHIPPING = "w79h252", "w167h288"  # 30252, 30256
+
+    def test_automatic_uses_the_roll_that_holds_the_label(self):
+        a, s, small = self.ADDRESS, self.SHIPPING, "w72h72"
+        for loaded, size, roll in (((s, a), (79, 252), "2"), ((s, a), (167, 288), "1"),
+                                   ((a, s), (167, 288), "2"), ((a, s), (79, 252), "1"),
+                                   ((a, a), (79, 252), "0"), (("None", "None"), (79, 252), "0"),
+                                   # Not known to be loaded: a roll nobody described may hold it.
+                                   (("None", a), (167, 288), "1"), ((a, "None"), (167, 288), "2"),
+                                   (("None", a), (79, 252), "2"),
+                                   # Not loaded: the roll it prints largest on, then the smaller label.
+                                   ((small, s), (154, 286), "2"), ((s, small), (154, 286), "1"),
+                                   ((s, a), (72, 154), "2"), ((a, s), (72, 154), "1")):
+            with self.subTest(loaded=loaded, size=size):
+                w, h = (round(n * 300 / 72) for n in size)
+                r = run(raster(page(mono(h, {100: b"\x01"}, (w + 7) // 8 * 8), w, size=size)), loaded=loaded)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(rolls(r.stdout), roll + "GE")
+
+    def test_chosen_roll_wins_over_the_matching_one(self):
+        for position in (1, 2):
+            r = run(label({(300, 600)}, roll=position), loaded=(self.ADDRESS, self.ADDRESS))
+            self.assertEqual(rolls(r.stdout), f"{position}GE")
+
+    def test_right_roll_setting_changes_nothing_when_the_page_matches(self):
+        data = label(box(0, 0, 695, 1199))
+        self.assertEqual(run(data, loaded=(self.SHIPPING, self.SHIPPING)).stdout, run(data).stdout)
+
+    def test_page_too_big_for_the_loaded_label_shrinks_onto_it(self):
+        """A 2-5/16 x 4 page on a 30252 roll: 329x1050 dots, reach x 18-316 and y 69-1031."""
+        [(length, rows)] = self.labels(label(box(0, 0, 695, 1199), roll=2), loaded=("None", self.ADDRESS))
+        self.assertEqual(length, 1050)
+        dots = {(x + 18, y + 69) for y, r in rows.items() for x in range(672) if r[x // 8] & 0x80 >> x % 8}
+        xs, ys = [x for x, _ in dots], [y for _, y in dots]
+        self.assertGreaterEqual(min(ys), 69)
+        self.assertLessEqual(max(xs), 316)
+        self.assertLessEqual(max(ys), 1031)
+        w, h = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+        self.assertGreater(w, 295)
+        self.assertAlmostEqual(w / 696, h / 1200, delta=0.002)
+        self.assertEqual(dots, box(min(xs), min(ys), max(xs), max(ys)))
+
+    def test_small_page_prints_full_size_on_a_bigger_label(self):
+        dots = {(x, y) for x in range(100, 140) for y in range(100, 130)}
+        rows = [bytes(sum(0x80 >> i for i in range(8) if (x + i, y) in dots) for x in range(0, 304, 8))
+                for y in range(300)]
+        data = raster(page(rows, 300, size=(72, 72), roll=1))
+        [(length, got)] = self.labels(data, loaded=(self.SHIPPING, "None"))
+        self.assertEqual(length, 1200)
+        self.assertEqual({(x + LEFT, y + TOP) for y, r in got.items()
+                          for x in range(672) if r[x // 8] & 0x80 >> x % 8}, dots)
+
+    def test_unreadable_or_odd_roll_settings_print_as_if_not_set(self):
+        data = label({(300, 600)})
+        want = run(data).stdout
+        for loaded in (("w1h1", "w99999999999h1"), ("", "\0"), ("x" * 5000, "None")):
+            with self.subTest(loaded=loaded[0][:9]):
+                self.assertEqual(run(data, loaded=loaded).stdout, want)
+        env = {**os.environ, "PPD": "/no/such/file"}
+        self.assertEqual(subprocess.run([FILTER], input=data, capture_output=True, env=env).stdout, want)
+
+    def test_label_list_is_the_same_everywhere(self):
+        """The size list, the two roll settings, and the filter's own table."""
+        sizes = {k: text for k, (text, _) in ppd_sizes("PageSize").items()}
+        self.assertEqual(len(sizes), 36)
+        for keyword in ("PageRegion", "ImageableArea", "PaperDimension", "LeftLabel", "RightLabel"):
+            self.assertEqual({k: text for k, (text, _) in ppd_sizes(keyword).items()}, sizes, keyword)
+        for k, (_, value) in ppd_sizes("PaperDimension").items():
+            self.assertEqual("w{}h{}".format(*value.split()), k)
+        with open(os.path.join(ROOT, "src", "macymo_filter.c")) as f:
+            table = re.search(r"labels\[\] = \{(.*?)\n\};", f.read(), re.S)[1]
+        self.assertEqual({f"w{w}h{h}" for w, h in re.findall(r"\{ *(\d+), *(\d+),", table)}, set(sizes))
+        # Each DYMO number leads to one size.
+        numbers = re.findall(r"\b\d{5}\b", " ".join(sizes.values()))
+        self.assertEqual(len(numbers), len(set(numbers)))
+        self.assertIn("30252", sizes[self.ADDRESS])
+        self.assertIn("30256", sizes[self.SHIPPING])
+
+    def test_full_page_fits_on_every_label(self):
+        for name in ppd_sizes("PageSize"):
+            with self.subTest(name):
+                size = tuple(map(int, re.findall(r"\d+", name)))
+                w, h = (round(n * 300 / 72) for n in size)
+                [(length, rows)] = self.labels(raster(page([b"\xff" * ((w + 7) // 8)] * h, w, size=size)))
+                self.assertAlmostEqual(length, h, delta=1)
+                self.assertTrue(rows)
+                self.assertLess(max(rows), h)
 
     @unittest.skipUnless(os.path.exists("/usr/sbin/cupsfilter"), "needs macOS")
     def test_print_dialog_choice_reaches_the_printer(self):

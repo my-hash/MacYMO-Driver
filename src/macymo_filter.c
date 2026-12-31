@@ -26,37 +26,101 @@
  * From DYMO's published PPD for the LabelWriter 450 Twin Turbo. Ruler prints
  * confirm the top of the 4" label (167x288); the rest is not measured. */
 static const struct label { unsigned w, h; double left, bottom, right, top; } labels[] = {
-    {154,  64, 0.00,  4.32, 2.88,  4.32},
-    { 72, 154, 4.08,  4.32, 2.88,  6.48},
-    { 72,  72, 4.08,  4.32, 2.88,  6.72},
-    {162,  90, 2.88,  4.32, 2.88,  4.32},
-    { 54, 144, 4.08,  4.32, 2.88, 16.32},
-    {118, 252, 4.08,  4.32, 2.88, 16.56},
-    {167, 188, 4.08, 17.04, 5.04, 16.80},
-    { 79, 252, 4.32,  4.32, 2.88, 16.56},
-    {167, 252, 4.08,  4.32, 2.88, 16.32},
-    {167, 288, 4.08,  4.32, 2.88, 16.80},
-    {154, 198, 4.08,  4.32, 2.88, 15.84},
-    { 82, 248, 4.32,  4.32, 2.88, 14.40},
+    { 79, 252,  4.32,  4.32,  2.88, 16.56},
+    {167, 252,  4.08,  4.32,  2.88, 16.32},
+    {167, 288,  4.08,  4.32,  2.88, 16.80},
+    {154, 198,  4.08,  4.32,  2.88, 15.84},
+    { 82, 248,  4.32,  4.32,  2.88, 14.40},
+    {154,  64,  0.00,  4.32,  2.88,  4.32},
+    {102, 252,  4.32,  4.32,  2.88, 16.08},
+    {154, 286,  4.32,  4.32,  2.88, 15.36},
+    { 54, 424,  2.88,  4.32,  2.88, 15.84},
+    {131, 221,  4.08,  4.32,  2.88, 15.84},
+    { 57, 248,  0.00,  4.32,  2.88, 15.84},
+    { 54, 144,  4.08,  4.32,  2.88, 16.32},
+    { 72,  72,  4.08,  4.32,  2.88,  6.72},
+    {162,  90,  2.88,  4.32,  2.88,  4.32},
+    { 73,  86,  0.00,  4.32,  2.88,  4.32},
+    { 72, 154,  4.08,  4.32,  2.88,  6.48},
+    {118, 252,  4.08,  4.32,  2.88, 16.56},
+    { 54, 203,  4.08,  4.32,  2.88, 15.84},
+    { 54, 180,  4.08,  4.32,  2.88, 16.32},
+    { 36, 136,  4.08,  4.32,  2.88, 16.32},
+    { 72, 108,  4.08,  4.32,  2.88, 16.32},
+    { 65,  90,  5.04,  4.32,  2.88, 16.32},
+    {168, 252,  0.00,  4.32,  5.76, 26.88},
+    {144, 169,  4.32,  4.32,  2.88, 15.84},
+    { 71, 144,  0.00, 85.44,  2.88,  4.32},
+    {144, 252,  8.64,  4.32,  2.88, 26.88},
+    { 80, 144,  8.64,  4.32,  2.88, 22.56},
+    {162, 504,  4.08,  4.32,  2.88, 15.84},
+    {167, 540,  4.08,  4.32,  2.88, 15.84},
+    {167, 756,  4.08,  4.32,  2.88, 15.84},
+    {167, 188,  4.08, 17.04,  5.04, 16.80},
+    {176, 292,  0.00,  4.32, 14.16, 26.88},
+    {112, 126,  4.32, 18.00,  9.12, 15.84},
+    { 36, 144,  2.88,  4.32,  2.88, 16.08},
+    {108, 539,  4.08,  4.32,  2.88, 15.84},
+    {167, 539,  4.08,  4.32,  2.88, 15.84},
 };
 
 static void put(FILE *out, const char *bytes, size_t n) { fwrite(bytes, 1, n, out); }
 
-/* The roll picked in the print dialog, as ESC q wants it. The PPD's Label Roll
- * choices set MediaPosition; anything else is left to the printer. */
-static char page_roll(const cups_page_header2_t *h) {
-    return h->MediaPosition == 1 ? '1' : h->MediaPosition == 2 ? '2' : '0';
+static const struct label *find_label(unsigned w, unsigned h) {
+    for (size_t i = 0; i < sizeof labels / sizeof *labels; i++)
+        if (labels[i].w == w && labels[i].h == h) return &labels[i];
+    return NULL;
+}
+
+/* Reads which label is on the left (1) and right (2) roll from the queue's
+ * PPD. A roll that isn't set stays NULL. */
+static void read_rolls(const struct label *rolls[3]) {
+    const char *path = getenv("PPD");
+    FILE *ppd = path ? fopen(path, "r") : NULL;
+    if (!ppd) return;
+    char line[256];
+    unsigned w, h;
+    while (fgets(line, sizeof line, ppd)) {
+        if (sscanf(line, "*DefaultLeftLabel: w%5uh%5u", &w, &h) == 2) rolls[1] = find_label(w, h);
+        if (sscanf(line, "*DefaultRightLabel: w%5uh%5u", &w, &h) == 2) rolls[2] = find_label(w, h);
+    }
+    fclose(ppd);
+}
+
+/* How much of its true size the page keeps on a label, at most 1. */
+static double fit(const cups_page_header2_t *h, const struct label *l) {
+    double x = (double)l->w / h->PageSize[0], y = (double)l->h / h->PageSize[1];
+    double scale = x < y ? x : y;
+    return scale < 1 ? scale : 1;
+}
+
+/* Picks the roll, as ESC q wants it: 1 left, 2 right, 0 either. The print
+ * dialog's choice comes first (the PPD sets MediaPosition). On Automatic it is
+ * the roll with the page's label, then one whose label isn't set, then the one
+ * the page prints largest on, then the smaller label. */
+static int pick_roll(const cups_page_header2_t *h, const struct label *const rolls[3]) {
+    if (h->MediaPosition == 1 || h->MediaPosition == 2) return (int)h->MediaPosition;
+    const struct label *left = rolls[1], *right = rolls[2];
+    const struct label *page = find_label(h->PageSize[0], h->PageSize[1]);
+    if (left == right || !h->PageSize[0] || !h->PageSize[1]) return 0;
+    if (page && page == left) return 1;
+    if (page && page == right) return 2;
+    if (!left) return 1;
+    if (!right) return 2;
+    double l = fit(h, left), r = fit(h, right);
+    if (l != r) return l > r ? 1 : 2;
+    return left->w * left->h <= right->w * right->h ? 1 : 2;
 }
 
 /* Wakes the printer and resets it to a known state. */
-static void start_job(FILE *out, char roll) {
+static void start_job(FILE *out, int roll) {
     char sync[156];
     memset(sync, 0x1B, sizeof sync);
     put(out, sync, sizeof sync);
-    fprintf(out, "\033q%c", roll);
+    fprintf(out, "\033q%d", roll);
     put(out, sync, sizeof sync);
     put(out, "\033Q\0\0" "\033B\0" "\033h" "\033e", 11);
-    fprintf(out, "\033q%c", roll);
+    fprintf(out, "\033q%d", roll);
     put(out, "\033A\033A\033A\033A\033A", 10);
 }
 
@@ -180,12 +244,20 @@ static int *squeeze(const unsigned char *dots, int n, int out,
 
 /* Writes one label. The page prints at its true size and place when the head
  * can reach all of its ink; otherwise the ink is slid, or if it is too big
- * shrunk evenly, until it can. */
+ * shrunk evenly, until it can. loaded is the label on the roll, or NULL to
+ * take it that the roll holds what the page was made for. */
 static const char *render_page(const cups_page_header2_t *h, const unsigned char *page,
-                               FILE *out) {
+                               const struct label *loaded, FILE *out) {
     int width = (int)h->cupsWidth, height = (int)h->cupsHeight, length = (int)label_length(h);
     /* A queue with an older PPD leaves the top margin out of the raster. */
     int cut = length - height;
+    double dx = h->HWResolution[0] / 72.0, dy = h->HWResolution[1] / 72.0;
+    const struct label *made_for = find_label(h->PageSize[0], h->PageSize[1]);
+    int across = width; /* the label's width; the page's own is width */
+    if (loaded && loaded != made_for) {
+        across = (int)(loaded->w * dx + 0.5);
+        length = (int)(loaded->h * dy);
+    } else loaded = made_for;
 
     int x0 = width, x1 = -1, y0 = height, y1 = -1;
     for (int y = 0; y < height; y++)
@@ -201,11 +273,9 @@ static const char *render_page(const cups_page_header2_t *h, const unsigned char
     if (y1 < 0) { put(out, "\033G", 2); return NULL; }
 
     struct label m = {0};
-    for (size_t i = 0; i < sizeof labels / sizeof *labels; i++)
-        if (labels[i].w == h->PageSize[0] && labels[i].h == h->PageSize[1]) m = labels[i];
-    double dx = h->HWResolution[0] / 72.0, dy = h->HWResolution[1] / 72.0;
+    if (loaded) m = *loaded;
     struct axis ax = {.ink = x0, .size = x1 - x0 + 1, .lo = (int)(m.left * dx),
-                      .hi = width - (int)(m.right * dx + 0.999)};
+                      .hi = across - (int)(m.right * dx + 0.999)};
     struct axis ay = {.ink = y0 + cut, .size = y1 - y0 + 1, .lo = (int)(m.top * dy),
                       .hi = length - (int)(m.bottom * dy + 0.999)};
     if (ax.hi > ax.lo + HEAD_DOTS) ax.hi = ax.lo + HEAD_DOTS;
@@ -267,7 +337,9 @@ int main(int argc, char *argv[]) {
     cups_page_header2_t h;
     const char *problem = NULL;
     unsigned pages = 0;
-    char roll = 0;
+    int roll = 0;
+    const struct label *rolls[3] = {NULL, NULL, NULL};
+    read_rolls(rolls);
 
     while (!problem && ras && cupsRasterReadHeader2(ras, &h)) {
         if ((problem = page_problem(&h))) break;
@@ -279,19 +351,23 @@ int main(int argc, char *argv[]) {
         unsigned char *page = malloc((size_t)h.cupsWidth * h.cupsHeight);
         FILE *mem = open_memstream(&esc, &len);
         if (!page || !mem) { problem = "out of memory"; break; }
-        if (!(problem = read_page(ras, &h, page))) problem = render_page(&h, page, mem);
+        int last = roll;
+        roll = pick_roll(&h, rolls);
+        /* Either roll: they hold the same label, or neither is set. */
+        const struct label *loaded = rolls[roll ? roll : 1];
+        if (!roll && rolls[1] != rolls[2]) loaded = NULL;
+        if (!(problem = read_page(ras, &h, page))) problem = render_page(&h, page, loaded, mem);
         if (fclose(mem) && !problem) problem = "out of memory";
         if (!problem) {
             unsigned copies = h.NumCopies ? h.NumCopies : 1;
-            char last = roll;
-            roll = page_roll(&h);
             if (!pages++) start_job(stdout, roll);
             /* Feed the last label out before leaving its roll. */
-            else if (roll != last) fprintf(stdout, "\033E\033q%c", roll);
+            else if (roll != last) fprintf(stdout, "\033E\033q%d", roll);
             for (unsigned c = 0; c < copies; c++) fwrite(esc, 1, len, stdout);
             fprintf(stderr, "PAGE: %u %u\n", pages, copies);
-            fprintf(stderr, "DEBUG: MacYMO page %u: %ux%u dots, %zu bytes\n",
-                    pages, h.cupsWidth, h.cupsHeight, len);
+            fprintf(stderr, "DEBUG: MacYMO page %u: %ux%u points, %ux%u dots, %zu bytes, roll %d, "
+                    "its label %ux%u\n", pages, h.PageSize[0], h.PageSize[1], h.cupsWidth,
+                    h.cupsHeight, len, roll, loaded ? loaded->w : 0, loaded ? loaded->h : 0);
         }
         free(esc);
         free(page);

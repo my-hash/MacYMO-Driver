@@ -61,32 +61,82 @@ shows as offline and prints nothing.
 
 ## Labels
 
-Pick the size that matches your roll in the print dialog. Sizes are width by
-length in points (72 to an inch), as they appear in the driver:
+The installer asks which label is on each roll. Use the DYMO number on the label
+box. When you change a roll, set the new label in the printer's **Options &
+Supplies → Options** in System Settings, or run the installer again. MacYMO
+can't detect which label is loaded, so keep these settings up to date.
 
-| Size | Size | Size | Size |
-|---|---|---|---|
-| 54 × 144 | 72 × 72 | 72 × 154 | 79 × 252 |
-| 82 × 248 | 118 × 252 | 154 × 64 | 154 × 198 |
-| 162 × 90 | 167 × 188 | 167 × 252 | 167 × 288 (default) |
+In the print dialog, pick the size of the label you want. **Label Roll** can stay
+on Automatic:
+
+- MacYMO prints on the roll that holds that label.
+- If neither roll has it, MacYMO uses the one the page prints largest on, and
+  shrinks the page to fit. Nothing is cut off, but small barcodes may not scan.
+- If a roll isn't set, MacYMO assumes it holds the size you picked.
+
+If you pick the left or right roll yourself, the page is fitted to that roll's
+label in the same way.
+
+<details><summary>All 36 label sizes</summary>
+
+| DYMO number | Label | Width × length, inches |
+|---|---|---|
+| 30252, 30320, 99010 | Address | 1-1/8 × 3-1/2 |
+| 30253 | Address 2-up | 2-5/16 × 3-1/2 |
+| 30256, 30364, 30857 | Shipping | 2-5/16 × 4 |
+| 30258, 30324, 99015 | Diskette | 2-1/8 × 2-3/4 |
+| 30277 | File Folder 2-up | 1-1/8 × 3-7/16 |
+| 30299, 11351 | Jewelry 2-up | 2-1/8 × 7/8 |
+| 30321, 99012 | Large Address | 1-4/10 × 3-1/2 |
+| 30323, 99014 | Shipping | 2-1/8 × 4 |
+| 30325 | Video Spine | 3/4 × 5-7/8 |
+| 30326 | Video Top | 1-4/5 × 3-1/10 |
+| 30327 | File Folder | 9/16 × 3-7/16 |
+| 30330, 11355 | Return Address | 3/4 × 2 |
+| 30332, 30333, 11353 | Square | 1 × 1 |
+| 30334, 11354 | Multi-Purpose | 2-1/4 × 1-1/4 |
+| 30335 | Multi-Purpose 4-up | 1 × 1-3/16 |
+| 30336, 11352 | Multi-Purpose | 1 × 2-1/8 |
+| 30337, 11356 | Cassette or Badge | 1-5/8 × 3-1/2 |
+| 30339 | 8mm Video 2-up | 3/4 × 2-13/16 |
+| 30345 | Multi-Purpose | 3/4 × 2-1/2 |
+| 30346 | Multi-Purpose | 1/2 × 1-7/8 |
+| 30347 | Multi-Purpose | 1 × 1-1/2 |
+| 30348 | Multi-Purpose | 9/10 × 1-1/4 |
+| 30365 | Name Badge Card | 2-5/16 × 3-1/2 |
+| 30370 | Zip Disk | 2 × 2-5/16 |
+| 30373 | Price Tag | 1 × 2 |
+| 30374 | Appointment Card | 2 × 3-1/2 |
+| 30376 | Hanging File Insert | 1-1/8 × 2 |
+| 30383 | Postage 3-Part | 2-1/4 × 7 |
+| 30384 | Postage 2-Part | 2-5/16 × 7-1/2 |
+| 30387 | Postage | 2-5/16 × 10-1/2 |
+| 30854, 14681 | CD | 2-5/16 × 2-5/8 |
+| 30856 | Badge Card | 2-7/16 × 4-1/16 |
+| 30886 | CD | 1-9/16 × 1-3/4 |
+| 99017 | Suspension File | 1/2 × 2 |
+| 99018 | Small Lever Arch | 1-1/2 × 7-1/2 |
+| 99019 | Large Lever Arch | 2-5/16 × 7-1/2 |
+
+</details>
 
 ### What happens at the edges
 
-On the 167 × 288 label (2 5/16" × 4"), the head misses about 6 mm at the top
+On the 30256 label (2 5/16" × 4"), the head misses about 6 mm at the top
 and 1 to 2 mm on the other sides. MacYMO handles it like this:
 
 - A page that stays clear of the edges prints exactly as sent.
 - A page that runs into an edge is moved clear of it, at full size.
-- A page too big for that is shrunk evenly, to about 93% on the 167 × 288 label
-  and 82% to 92% on the others. Blank space shrinks first.
+- A page too big for that is shrunk evenly, to about 93% on the 30256 label.
+  Other labels differ. Blank space shrinks first.
 
 ## What has been tested
 
 | | Status |
 |---|---|
-| 167 × 288 label, through the print server, Apple silicon, macOS 26 | Printed and checked |
+| 30256 label, through the print server, Apple silicon, macOS 26 | Printed and checked |
 | USB | Printed with an earlier version; this version not yet printed over USB |
-| The other 11 label sizes | Software tests only |
+| The other 35 label sizes | Software tests only |
 | Intel Macs | Included in the build, not tested |
 | Other LabelWriter models | Not supported |
 
@@ -106,8 +156,6 @@ number, your macOS version, and whether you use USB or the print server.
 - Use the 300 DPI setting. At 300x600 DPI the driver sends a label twice as
   long as it should, and that setting has not been tried on a printer.
 - The Print Quality and Print Density settings have no effect yet.
-- You can't choose between the left and right roll yet.
-- If a wide label comes out sideways, choose landscape in the print dialog.
 - macOS warns that printer drivers like this one will stop working in a future
   version. They still work in macOS 26.
 
@@ -117,7 +165,7 @@ You need Apple's Command Line Tools (`xcode-select --install`).
 
 ```sh
 python3 tests/test_filter.py   # checks the driver, no printer needed
-scripts/build-dmg.sh           # builds build/MacYMO-1.1.0.dmg
+scripts/build-dmg.sh           # builds build/MacYMO-1.2.0.dmg
 ```
 
 | Folder | What's in it |
