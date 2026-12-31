@@ -9,7 +9,7 @@ on askLabel(side, tool)
 	set known to paragraphs of (do shell script tool & " labels")
 	set current to do shell script tool & " loaded " & side
 	if current is not in known then set current to notSet
-	set picked to choose from list ({notSet} & known) with title "MacYMO" with prompt "Which label is on the " & side & " roll, seen from the front?" & return & "The DYMO number is on the label box." default items {current} OK button name "Continue"
+	set picked to choose from list ({notSet} & known) with title "MacYMO" with prompt "Which label is on the " & side & " roll, seen from the front?" & return & "The DYMO number is on the back of the labels and on the box." default items {current} OK button name "Continue"
 	if picked is false then error number -128
 	if item 1 of picked is notSet then return "none"
 	return text 1 thru 5 of item 1 of picked
