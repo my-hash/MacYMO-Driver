@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Feeds CUPS raster to the filter and decodes the ESC stream it sends back.
+
+Usage: tests/test_filter.py            (builds src/macymo_filter.c first)
+       FILTER=/path/to/binary tests/test_filter.py
+"""
+import os
+import struct
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FILTER = os.environ.get("FILTER")
+K, W, RGB = 3, 0, 1  # cups_cspace_t
+
+
+def setUpModule():
+    global FILTER
+    if not FILTER:
+        FILTER = os.path.join(tempfile.mkdtemp(), "macymo-filter")
+        subprocess.check_call(["cc", "-O2", "-Wall", "-Wextra", "-Werror", "-o", FILTER,
+                               os.path.join(ROOT, "src", "macymo_filter.c"), "-lcups"])
+
+
+def page(rows, width, bpp=1, cs=K, copies=1, end="<", size=(0, 0)):
+    """One raster page; size is the label in points. The header carries
+    non-zero data ahead of the pixels, as real ones do, so reading it as pixels
+    shows up as stray dots."""
+    h = bytearray(1796)
+    h[1700:1796] = b"\xff" * 96
+    for off, val in ((276, 300), (280, 300), (340, copies), (352, size[0]), (356, size[1]), (372, width), (376, len(rows)),
+                     (384, 1 if bpp == 1 else 8), (388, bpp), (392, len(rows[0])), (400, cs)):
+        struct.pack_into(end + "I", h, off, val)
+    return bytes(h) + b"".join(rows)
+
+
+def raster(*pages, end="<"):
+    return (b"3SaR" if end == "<" else b"RaS3") + b"".join(pages)
+
+
+def run(data, args=(), **kw):
+    return subprocess.run([FILTER, *args], input=data, capture_output=True, timeout=10, **kw)
+
+
+def decode(esc):
+    """Returns [(label length, {row number: 84 bytes})], one entry per label fed."""
+    labels, i, length, rows, y, lead = [], 0, None, {}, 0, 0
+    while i < len(esc):
+        assert esc[i] == 0x1B, f"lost sync at byte {i}"
+        c = esc[i + 1:i + 2]
+        if c == b"\x1b":
+            i += 1
+        elif c == b"L":
+            length, i = esc[i + 2] << 8 | esc[i + 3], i + 4
+        elif c == b"Q":
+            i += 4
+        elif c == b"q":
+            i += 3
+        elif c == b"B":
+            lead, i = esc[i + 2], i + 3
+        elif c == b"f":
+            y, i = y + esc[i + 3], i + 4
+        elif c == b"D":
+            n = esc[i + 2]
+            assert esc[i + 3] == 0x16
+            assert lead + n <= 84, "row is wider than the print head"
+            rows[y] = (bytes(lead) + esc[i + 4:i + 4 + n]).ljust(84, b"\0")
+            y, i = y + 1, i + 4 + n
+        elif c == b"G":
+            labels.append((length, rows))
+            rows, y, i = {}, 0, i + 2
+        elif c in (b"A", b"E", b"h", b"e"):
+            i += 2
+        else:
+            raise AssertionError(f"unknown command {c!r} at byte {i}")
+    return labels
+
+
+def mono(height, marks, width=672):
+    rows = [bytes(width // 8)] * height
+    for y, data in marks.items():
+        rows[y] = data.ljust(width // 8, b"\0")
+    return rows
+
+
+# The 4" label: 696x1200 dots. The head reaches x 17-683 and y 70-1181.
+SIZE, WIDTH, HEIGHT, LEFT, TOP = (167, 288), 696, 1200, 17, 70
+
+
+def label(dots, height=HEIGHT, **kw):
+    """A 4" label with the given (x, y) dots black."""
+    rows = [bytearray(WIDTH // 8) for _ in range(height)]
+    for x, y in dots:
+        rows[y][x // 8] |= 0x80 >> x % 8
+    return raster(page([bytes(r) for r in rows], WIDTH, size=SIZE, **kw))
+
+
+def box(x0, y0, x1, y1):
+    """The outline of a rectangle, one dot thick."""
+    return ({(x, y) for x in range(x0, x1 + 1) for y in (y0, y1)}
+            | {(x, y) for y in range(y0, y1 + 1) for x in (x0, x1)})
+
+
+class FilterTest(unittest.TestCase):
+    def printed(self, data):
+        """The black dots of a single 4" label, as (x, y) on the paper."""
+        [(length, rows)] = self.labels(data)
+        self.assertEqual(length, HEIGHT)
+        return {(x + LEFT, y + TOP) for y, r in rows.items()
+                for x in range(672) if r[x // 8] & 0x80 >> x % 8}
+
+    def assertReachable(self, dots):
+        xs, ys = [x for x, _ in dots], [y for _, y in dots]
+        self.assertTrue(17 <= min(xs) and max(xs) < 684 and 70 <= min(ys) and max(ys) < 1182,
+                        (min(xs), max(xs), min(ys), max(ys)))
+
+    def test_page_clear_of_the_edges_prints_exactly_as_sent(self):
+        dots = box(17, 70, 681, 1181) | {(x, 600) for x in range(100, 600, 2)}
+        self.assertEqual(self.printed(label(dots)), dots)
+
+    def test_page_reaching_into_an_edge_slides_clear_at_full_size(self):
+        for name, at, dx, dy in (("top", (100, 0), 0, 70), ("bottom", (100, 1099), 0, -18),
+                                 ("left", (0, 300), 17, 0), ("right", (595, 300), -12, 0),
+                                 ("corner", (0, 0), 17, 70)):
+            with self.subTest(name):
+                x, y = at
+                dots = box(x, y, x + 100, y + 100)
+                self.assertEqual(self.printed(label(dots)), {(a + dx, b + dy) for a, b in dots})
+
+    def test_page_too_big_for_the_head_shrinks_evenly(self):
+        got = self.printed(label(box(0, 0, 695, 1199)))
+        self.assertReachable(got)
+        w = max(x for x, _ in got) - min(x for x, _ in got) + 1
+        h = max(y for _, y in got) - min(y for _, y in got) + 1
+        self.assertAlmostEqual(w / 696, h / 1200, delta=0.002)
+        self.assertEqual(h, 1112)
+        self.assertEqual(got, box(min(got)[0], min(got)[1], max(got)[0], max(got)[1]))
+
+    def test_shrinking_keeps_every_thin_line_and_gap(self):
+        frame = box(0, 0, 695, 1199)
+        upright = {(x, y) for x in range(20, 680, 7) for y in range(100, 200)}
+        flat = {(x, y) for y in range(300, 1100, 7) for x in range(100, 600)}
+        got = self.printed(label(frame | upright | flat))
+        self.assertReachable(got)
+        def bars(line):
+            return sum(p in got and q not in got for p, q in zip(line, line[1:]))
+        self.assertEqual(bars([(x, 200) for x in range(17, 684)]), len(range(20, 680, 7)) + 2)
+        self.assertEqual(bars([(350, y) for y in range(70, 1184)]), len(range(300, 1100, 7)) + 2)
+
+    def test_shrinking_takes_blank_space_before_touching_the_content(self):
+        """A dense patch, like a QR code, keeps every dot on a page with room around it."""
+        patch = {(x, y) for x in range(100) for y in range(100) if (x // 2 * 7 + y // 2 * 5) % 11 < 5}
+        got = self.printed(label(box(0, 0, 695, 1199) | {(x + 200, y + 400) for x, y in patch}))
+        self.assertReachable(got)
+        inside = {(x, y) for x, y in got if 27 < x < 667 and 72 < y < 1179}
+        left, top = min(x for x, _ in inside), min(y for _, y in inside)
+        first = min(x for x, _ in patch), min(y for _, y in patch)
+        self.assertEqual({(x - left, y - top) for x, y in inside},
+                         {(x - first[0], y - first[1]) for x, y in patch})
+
+    def test_page_with_the_top_margin_already_cut_off_stays_in_place(self):
+        """What CUPS sends if the queue still has the older PPD."""
+        self.assertEqual(self.printed(label({(100, 29)}, height=1129)), {(100, 100)})
+
+    def test_every_label_size_keeps_a_full_page(self):
+        # Each label, and the share of its true size that a full page prints at.
+        for size, scale in (((154, 64), .865), ((72, 154), .902), ((72, 72), .847), ((162, 90), .904),
+                            ((54, 144), .857), ((118, 252), .917), ((167, 188), .820), ((79, 252), .909),
+                            ((167, 252), .918), ((167, 288), .927), ((154, 198), .898), ((82, 248), .912)):
+            with self.subTest(size=size):
+                w, h = (round(n * 300 / 72) for n in size)
+                full = [b"\xff" * ((w + 7) // 8)] * h
+                [(length, rows)] = self.labels(raster(page(full, w, size=size)))
+                self.assertEqual(length, h)
+                wide = max(sum(map(int, f"{int.from_bytes(r, 'big'):b}")) for r in rows.values())
+                self.assertLess(wide, w)
+                self.assertLess(len(rows), h)
+                self.assertAlmostEqual(wide / w, scale, delta=0.004)
+                self.assertAlmostEqual(len(rows) / h, scale, delta=0.004)
+
+    def labels(self, data, *args, **kw):
+        r = run(data, args, **kw)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout[-2:], b"\x1bE")
+        self.assertEqual(r.stdout.count(b"\x1bE"), 1)
+        return decode(r.stdout)
+
+    def test_only_the_page_is_printed_at_the_page_length(self):
+        for height in (1200, 1033):
+            for end in "<>":
+                with self.subTest(height=height, end=end):
+                    p = page(mono(height, {5: b"\x81", 900: b"\x00\x42"}), 672, end=end)
+                    [(length, rows)] = self.labels(raster(p, end=end))
+                    self.assertEqual(length, height)
+                    self.assertEqual({y: r.rstrip(b"\0") for y, r in rows.items()},
+                                     {5: b"\x81", 900: b"\x00\x42"})
+
+    def test_each_page_is_its_own_label(self):
+        pages = [page(mono(h, {n: bytes([n])}), 672) for n, h in ((1, 1200), (2, 1200), (3, 600))]
+        got = self.labels(raster(*pages))
+        self.assertEqual([(l, {y: r[0] for y, r in rows.items()}) for l, rows in got],
+                         [(1200, {1: 1}), (1200, {2: 2}), (600, {3: 3})])
+
+    def test_copies(self):
+        got = self.labels(raster(page(mono(300, {1: b"\x01"}), 672, copies=3)))
+        self.assertEqual(len(got), 3)
+        self.assertEqual(got[0], got[2])
+
+    def test_blank_page_still_feeds_a_label(self):
+        self.assertEqual(self.labels(raster(page(mono(300, {}), 672))), [(300, {})])
+
+    def test_padding_bits_are_not_printed(self):
+        [(_, rows)] = self.labels(raster(page([b"\xff" * 2], 12)))
+        self.assertEqual(rows[0][:2], b"\xff\xf0")
+
+    def test_black_and_white_in_other_pixel_formats(self):
+        cases = {"8-bit K": (8, K, b"\xff\x00" * 4), "8-bit W": (8, W, b"\x00\xff" * 4),
+                 "RGB": (24, RGB, b"\0\0\0\xff\xff\xff" * 4), "1-bit W": (1, W, b"\x55")}
+        for name, (bpp, cs, row) in cases.items():
+            with self.subTest(name):
+                [(_, rows)] = self.labels(raster(page([row], 8, bpp=bpp, cs=cs)))
+                self.assertEqual(rows[0].rstrip(b"\0"), b"\xaa")
+
+    def test_raster_given_as_a_file_name(self):
+        """CUPS does this when a raster file is printed directly."""
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(raster(page(mono(300, {1: b"\x01"}), 672)))
+            f.flush()
+            self.assertEqual(len(self.labels(b"", "1", "user", "title", "1", "", f.name)), 1)
+
+    def test_bad_input_fails_with_a_reason(self):
+        good = raster(page(mono(300, {1: b"\x01"}), 672))
+        huge = raster(page([b"\0" * 84], 0xFFFFFFFF))
+        for name, data in {"empty": b"", "not raster": b"x" * 4000,
+                           "cut short": good[:-50], "absurd width": huge,
+                           "absurd length": raster(page([b"\0" * 84], 672, size=(0, 0xFFFFFFFF)))}.items():
+            with self.subTest(name):
+                r = run(data)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(b"ERROR:", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,107 @@
+*PPD-Adobe: "4.3"
+*% MacYMO — native LabelWriter driver for macOS
+*% https://github.com/my-hash/MacYMO-Driver
+*% License: MIT
+*FormatVersion: "4.3"
+*FileVersion: "1.0"
+*LanguageVersion: English
+*LanguageEncoding: ISOLatin1
+*Manufacturer: "MacYMO"
+*Product: "(MacYMO Thermal Printer)"
+*PSVersion: "(3010.000) 0"
+*PCFileName: "LW450TT.PPD"
+*ModelName: "MacYMO Thermal Printer"
+*ShortNickName: "MacYMO Thermal Printer"
+*NickName: "MacYMO Thermal Printer"
+*cupsVersion: 2.3
+*cupsManualCopies: False
+*cupsModelNumber: 0
+*cupsFilter: "application/vnd.cups-raster 0 /Library/Printers/MacYMO/macymo-filter"
+
+*OpenUI *PageSize/Media Size: PickOne
+*OrderDependency: 10 AnySetup *PageSize
+*DefaultPageSize: w167h288
+*PageSize w154h64/11351 Jewelry Label: "<</PageSize[154 64]/ImagingBBox null>>setpagedevice"
+*PageSize w72h154/11352 Return Address Int: "<</PageSize[72 154]/ImagingBBox null>>setpagedevice"
+*PageSize w72h72/11353 Multi-Purpose: "<</PageSize[72 72]/ImagingBBox null>>setpagedevice"
+*PageSize w162h90/11354 Multi-Purpose: "<</PageSize[162 90]/ImagingBBox null>>setpagedevice"
+*PageSize w54h144/11355 Multi-Purpose: "<</PageSize[54 144]/ImagingBBox null>>setpagedevice"
+*PageSize w118h252/11356 White Name badge: "<</PageSize[118 252]/ImagingBBox null>>setpagedevice"
+*PageSize w167h188/14681 CD/DVD Label: "<</PageSize[167 188]/ImagingBBox null>>setpagedevice"
+*PageSize w79h252/14682 Multi-Purpose: "<</PageSize[79 252]/ImagingBBox null>>setpagedevice"
+*PageSize w167h252/14683 Large Address: "<</PageSize[167 252]/ImagingBBox null>>setpagedevice"
+*PageSize w167h288/14684 Large Address 2: "<</PageSize[167 288]/ImagingBBox null>>setpagedevice"
+*PageSize w154h198/14784 Multi-Purpose: "<</PageSize[154 198]/ImagingBBox null>>setpagedevice"
+*PageSize w82h248/14785 Multi-Purpose: "<</PageSize[82 248]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageSize
+
+*OpenUI *PageRegion/PageRegion: PickOne
+*OrderDependency: 10 AnySetup *PageRegion
+*DefaultPageRegion: w167h288
+*PageRegion w154h64/11351 Jewelry Label: "<</PageSize[154 64]/ImagingBBox null>>setpagedevice"
+*PageRegion w72h154/11352 Return Address Int: "<</PageSize[72 154]/ImagingBBox null>>setpagedevice"
+*PageRegion w72h72/11353 Multi-Purpose: "<</PageSize[72 72]/ImagingBBox null>>setpagedevice"
+*PageRegion w162h90/11354 Multi-Purpose: "<</PageSize[162 90]/ImagingBBox null>>setpagedevice"
+*PageRegion w54h144/11355 Multi-Purpose: "<</PageSize[54 144]/ImagingBBox null>>setpagedevice"
+*PageRegion w118h252/11356 White Name badge: "<</PageSize[118 252]/ImagingBBox null>>setpagedevice"
+*PageRegion w167h188/14681 CD/DVD Label: "<</PageSize[167 188]/ImagingBBox null>>setpagedevice"
+*PageRegion w79h252/14682 Multi-Purpose: "<</PageSize[79 252]/ImagingBBox null>>setpagedevice"
+*PageRegion w167h252/14683 Large Address: "<</PageSize[167 252]/ImagingBBox null>>setpagedevice"
+*PageRegion w167h288/14684 Large Address 2: "<</PageSize[167 288]/ImagingBBox null>>setpagedevice"
+*PageRegion w154h198/14784 Multi-Purpose: "<</PageSize[154 198]/ImagingBBox null>>setpagedevice"
+*PageRegion w82h248/14785 Multi-Purpose: "<</PageSize[82 248]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageRegion
+
+*OpenUI *Resolution/Output Resolution: PickOne
+*OrderDependency: 10 AnySetup *Resolution
+*DefaultResolution: 300dpi
+*Resolution 300dpi/300 DPI: "<</HWResolution[300 300]>>setpagedevice"
+*Resolution 300x600dpi/300x600 DPI: "<</HWResolution[300 600]>>setpagedevice"
+*CloseUI: *Resolution
+
+*OpenUI *DymoPrintQuality/Print Quality: PickOne
+*OrderDependency: 10 AnySetup *DymoPrintQuality
+*DefaultDymoPrintQuality: Text
+*DymoPrintQuality Text/Text: "<<>>setpagedevice"
+*DymoPrintQuality Graphics/Graphics: "<<>>setpagedevice"
+*CloseUI: *DymoPrintQuality
+
+*OpenUI *DymoPrintDensity/Print Density: PickOne
+*OrderDependency: 10 AnySetup *DymoPrintDensity
+*DefaultDymoPrintDensity: Normal
+*DymoPrintDensity Light/Light: "<<>>setpagedevice"
+*DymoPrintDensity Medium/Medium: "<<>>setpagedevice"
+*DymoPrintDensity Normal/Normal: "<<>>setpagedevice"
+*DymoPrintDensity Dark/Dark: "<<>>setpagedevice"
+*CloseUI: *DymoPrintDensity
+
+*% The head can't reach the label's edges, but these areas are the whole label
+*% on purpose: anything outside them is cut off before the filter sees it. The
+*% filter knows the real limits and moves or shrinks the page to fit.
+*DefaultImageableArea: w167h288
+*ImageableArea w154h64/11351 Jewelry Label: "0 0 154 64"
+*ImageableArea w72h154/11352 Return Address Int: "0 0 72 154"
+*ImageableArea w72h72/11353 Multi-Purpose: "0 0 72 72"
+*ImageableArea w162h90/11354 Multi-Purpose: "0 0 162 90"
+*ImageableArea w54h144/11355 Multi-Purpose: "0 0 54 144"
+*ImageableArea w118h252/11356 White Name badge: "0 0 118 252"
+*ImageableArea w167h188/14681 CD/DVD Label: "0 0 167 188"
+*ImageableArea w79h252/14682 Multi-Purpose: "0 0 79 252"
+*ImageableArea w167h252/14683 Large Address: "0 0 167 252"
+*ImageableArea w167h288/14684 Large Address 2: "0 0 167 288"
+*ImageableArea w154h198/14784 Multi-Purpose: "0 0 154 198"
+*ImageableArea w82h248/14785 Multi-Purpose: "0 0 82 248"
+
+*DefaultPaperDimension: w167h288
+*PaperDimension w154h64/11351 Jewelry Label: "154 64"
+*PaperDimension w72h154/11352 Return Address Int: "72 154"
+*PaperDimension w72h72/11353 Multi-Purpose: "72 72"
+*PaperDimension w162h90/11354 Multi-Purpose: "162 90"
+*PaperDimension w54h144/11355 Multi-Purpose: "54 144"
+*PaperDimension w118h252/11356 White Name badge: "118 252"
+*PaperDimension w167h188/14681 CD/DVD Label: "167 188"
+*PaperDimension w79h252/14682 Multi-Purpose: "79 252"
+*PaperDimension w167h252/14683 Large Address: "167 252"
+*PaperDimension w167h288/14684 Large Address 2: "167 288"
+*PaperDimension w154h198/14784 Multi-Purpose: "154 198"
+*PaperDimension w82h248/14785 Multi-Purpose: "82 248"
